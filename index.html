@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Planning magasin</title>
+<meta name="claude:search" content="Outil de construction des plannings hebdomadaires d'un magasin. On saisit l'équipe, les enjeux du jour (CA, montant commandé, passages caisse), les congés, formations et souhaits, puis l'outil génère un planning conforme à l'accord temps de travail et signale chaque écart. Grille semaine par collaborateur, courbe besoin / présence par créneau et compteurs annuels (dimanches, week-ends, semaines hautes).">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header>
+  <div class="in">
+    <h1 id="titre">Planning magasin<small id="sous-titre">Construire le planning au plus juste des besoins de vente</small></h1>
+    <div class="sem">
+      <button id="sem-prec" aria-label="Semaine précédente">◀</button>
+      <input id="sem-date" type="date" aria-label="Semaine">
+      <button id="sem-suiv" aria-label="Semaine suivante">▶</button>
+    </div>
+  </div>
+  <nav id="nav">
+    <a href="#planning">Planning</a>
+    <a href="#enjeux">Enjeux du jour</a>
+    <a href="#equipe">Équipe</a>
+    <a href="#absences">Absences et souhaits</a>
+    <a href="#compteurs">Compteurs annuels</a>
+    <a href="#parametres">Paramètres</a>
+    <a href="#regles">Règles appliquées</a>
+  </nav>
+</header>
+<main id="vue"><p class="mute">Chargement…</p></main>
+
+<dialog id="dlg"><form id="dlg-form" onsubmit="return false"></form></dialog>
+
+<script src="js/dates.js"></script>
+<script src="js/rules.js"></script>
+<script src="js/besoins.js"></script>
+<script src="js/generator.js"></script>
+<script src="js/store.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
