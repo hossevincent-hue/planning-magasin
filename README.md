@@ -5,11 +5,15 @@ Outil web pour construire les plannings hebdomadaires du magasin **au plus juste
 ## Ce que fait l'outil
 
 1. **Enjeux du jour** : vous saisissez (ou importez en CSV) le CA prévu, le montant commandé et les passages caisse de chaque jour.
-2. **Besoin en heures** : l'outil les convertit en heures de Vente et de Caisse avec vos ratios de productivité, ajoute les heures fixes (Logistique), puis les répartit par créneau de 30 min selon un profil de fréquentation et l'effectif minimum par poste.
-3. **Contraintes** : congés, formations, indisponibilités, semaines à 0, souhaits de repos / matin / après-midi, volontariat dimanche et jours fériés, jours de repos souhaités, heures « pas avant / pas après ».
-4. **Génération** : un clic propose une semaine complète. Les horaires sont placés là où le besoin restant est le plus fort, et l'outil respecte les règles sociales (voir ci-dessous).
-5. **Contrôle** : chaque case est modifiable à la main ; toute modification est recontrôlée (erreurs en rouge, alertes en orange). Une case peut être verrouillée pour être conservée lors d'une nouvelle génération.
-6. **Compteurs annuels** : heures effectives et objectif 1607 h au prorata, dimanches travaillés / libres, repos supplémentaires acquis, week-ends libres par trimestre, semaines > 42 h, semaines de 6 jours, fériés travaillés, jours dérogatoires.
+2. **Activités paramétrables** : Vente, Caisse, Logistique, Mise en rayon, Formation, Mission… et toutes celles que vous ajoutez (vente découpe, drive, facing, relevé de rupture). Chaque activité tire son besoin du CA, des passages caisse, d'heures fixes par jour, ou d'aucune source ; une même source peut être partagée entre plusieurs activités.
+3. **Besoin par quart d'heure** : les heures nécessaires sont réparties selon un profil de fréquentation, avec un effectif minimum par activité.
+4. **Contraintes** : congés, formations, indisponibilités, semaines à 0, souhaits de repos / matin / après-midi, volontariat dimanche et jours fériés, compétences de chacun.
+5. **5 semaines d'avance** : l'outil affiche jusqu'où le planning est établi et génère les semaines manquantes en un clic (le nombre de semaines est réglable).
+6. **Génération** : les horaires sont placés là où le besoin restant est le plus fort, et chaque journée est découpée en activités selon les compétences (plusieurs activités dans la même journée).
+7. **Vue Semaine** : séquences et activités de chaque collaborateur, absences et repos bien visibles, écart au contrat et écart cumulé.
+8. **Vue Journée** : diagramme de Gantt au quart d'heure avec, en haut, les présents par activité comparés au besoin, et en dessous les collaborateurs présents et absents. Un pinceau permet d'affecter une activité par cliquer-glisser.
+9. **Contrôle** : toute modification est recontrôlée (erreurs en rouge, alertes en orange). Une journée peut être verrouillée pour être conservée lors d'une nouvelle génération.
+10. **Compteurs annuels** : heures et objectif 1607 h au prorata, dimanches, repos supplémentaires, week-ends libres par trimestre, semaines > 42 h, semaines de 6 jours, fériés, jours dérogatoires.
 
 ## Règles contrôlées
 
@@ -32,7 +36,9 @@ Tous les seuils sont regroupés dans `js/rules.js` (objet `REGLES`).
 
 ## Utilisation
 
-Aucune installation : ouvrez `index.html` dans un navigateur (Chrome, Edge, Firefox, Safari).
+En ligne : **https://hossevincent-hue.github.io/planning-magasin/** (mis à jour automatiquement à chaque modification de la branche `main`).
+
+Hors ligne : aucune installation, ouvrez `index.html` dans un navigateur (Chrome, Edge, Firefox, Safari).
 
 - Téléchargez le dépôt (bouton **Code → Download ZIP**), décompressez-le et double-cliquez sur `index.html`.
 - Les données sont enregistrées dans le navigateur de l'ordinateur. Utilisez **Paramètres → Exporter une sauvegarde** pour les conserver ou les transmettre, et **Restaurer une sauvegarde** pour les recharger.
@@ -48,8 +54,8 @@ date;ca;montant_commande;passages_caisse
 
 Équipe (type : `module`, `annualise`, `partiel`, `fin_semaine`) :
 ```
-nom;poste;contrat_h;type;volontaire_dimanche
-Martin Alice;Vente;35;module;oui
+nom;activite;competences;contrat_h;type;volontaire_dimanche
+Martin Alice;VEN;CAI/MER;35;module;oui
 ```
 
 ## Structure
@@ -58,8 +64,8 @@ Martin Alice;Vente;35;module;oui
 |---|---|
 | `js/dates.js` | dates, semaines ISO, jours fériés |
 | `js/rules.js` | règles sociales, contrôle d'une semaine, compteurs annuels |
-| `js/besoins.js` | conversion des enjeux en besoin par créneau |
-| `js/generator.js` | génération automatique d'une semaine |
+| `js/besoins.js` | activités et conversion des enjeux en besoin par quart d'heure |
+| `js/generator.js` | génération automatique d'une ou plusieurs semaines |
 | `js/store.js` | sauvegarde, import / export, données de démonstration |
 | `js/app.js` | interface |
 | `tests/` | tests des règles et du générateur (`npm test`, Node 18+) |

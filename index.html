@@ -4,10 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Planning magasin</title>
-<meta name="claude:search" content="Outil de construction des plannings hebdomadaires d'un magasin. On saisit l'équipe, les enjeux du jour (CA, montant commandé, passages caisse), les congés, formations et souhaits, puis l'outil génère un planning conforme à l'accord temps de travail et signale chaque écart. Grille semaine par collaborateur, courbe besoin / présence par créneau et compteurs annuels (dimanches, week-ends, semaines hautes).">
+<meta name="claude:search" content="Outil de construction des plannings hebdomadaires d'un magasin. On saisit l'équipe, les enjeux du jour (CA, montant commandé, passages caisse), les congés, formations et souhaits, puis l'outil génère plusieurs semaines d'avance un planning conforme à l'accord temps de travail et signale chaque écart. Vue semaine par collaborateur, vue journée en diagramme de Gantt avec plusieurs activités par jour et besoin par quart d'heure, compteurs annuels (dimanches, week-ends, semaines hautes).">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&display=swap">
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/v2.css">
 </head>
 <body>
 <header>
@@ -20,7 +21,8 @@
     </div>
   </div>
   <nav id="nav">
-    <a href="#planning">Planning</a>
+    <a href="#semaine">Semaine</a>
+    <a href="#journee">Journée</a>
     <a href="#enjeux">Enjeux du jour</a>
     <a href="#equipe">Équipe</a>
     <a href="#absences">Absences et souhaits</a>

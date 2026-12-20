@@ -1,48 +1,59 @@
 /*
- * Calcul des besoins en heures à partir des enjeux du jour :
- *  - CA prévu et montant commandé  -> heures de Vente
- *  - Passages caisse               -> heures de Caisse
- *  - Heures fixes                  -> Logistique / autres postes
- * Les heures sont réparties sur la journée selon un profil de fréquentation, par créneau de 30 min.
+ * Activités et besoins.
+ * Chaque activité (Vente, Caisse, Logistique, Formation, Mission…) est paramétrable :
+ *  - source "ca"       : part des heures issues du CA prévu et du montant commandé
+ *  - source "passages" : part des heures issues des passages caisse
+ *  - source "fixe"     : heures fixes par jour dans une fenêtre horaire
+ *  - source "aucune"   : pas de besoin calculé (formation, mission, réunion…)
+ * Le besoin est réparti par créneau de 15 min selon un profil de fréquentation.
  */
 (function (root) {
   'use strict';
   const isNode = typeof module !== 'undefined' && module.exports;
   const D = isNode ? require('./dates.js') : root.PL.dates;
 
-  const PAS = 30; // minutes par créneau
+  const PAS = 15; // minutes par créneau
 
-  /** Profils de fréquentation par défaut (poids par heure pleine, de 0h à 23h). */
   const PROFIL_SEMAINE = [0, 0, 0, 0, 0, 0, 0, 1, 2, 4, 6, 8, 8, 6, 6, 7, 8, 9, 9, 7, 4, 1, 0, 0];
   const PROFIL_SAMEDI = [0, 0, 0, 0, 0, 0, 0, 1, 3, 6, 9, 10, 9, 8, 9, 10, 10, 10, 9, 7, 4, 1, 0, 0];
   const PROFIL_DIMANCHE = [0, 0, 0, 0, 0, 0, 0, 1, 3, 7, 10, 10, 8, 6, 6, 7, 7, 6, 5, 3, 1, 0, 0, 0];
+
+  const SOURCES = { ca: 'CA + montant commandé', passages: 'Passages caisse', fixe: 'Heures fixes par jour', aucune: 'Aucun besoin calculé' };
+
+  function activitesParDefaut() {
+    return [
+      { code: 'VEN', libelle: 'Vente', couleur: '#1f7a35', source: 'ca', part: 100, effectifMin: 2, heuresFixes: 0, debut: '', fin: '' },
+      { code: 'CAI', libelle: 'Caisse', couleur: '#0f6f8f', source: 'passages', part: 100, effectifMin: 1, heuresFixes: 0, debut: '', fin: '' },
+      { code: 'LOG', libelle: 'Logistique', couleur: '#6b4fa8', source: 'fixe', part: 100, effectifMin: 0, heuresFixes: 0, debut: '06:00', fin: '12:00' },
+      { code: 'MER', libelle: 'Mise en rayon', couleur: '#c2410c', source: 'fixe', part: 100, effectifMin: 0, heuresFixes: 0, debut: '07:00', fin: '10:00' },
+      { code: 'FOR', libelle: 'Formation', couleur: '#0e9aa7', source: 'aucune', part: 100, effectifMin: 0, heuresFixes: 0, debut: '', fin: '' },
+      { code: 'MIS', libelle: 'Mission / projet', couleur: '#c026a3', source: 'aucune', part: 100, effectifMin: 0, heuresFixes: 0, debut: '', fin: '' }
+    ];
+  }
 
   function parametresParDefaut() {
     return {
       nom: 'Mon magasin',
       horaires: [
-        { ouvert: true, debut: '09:00', fin: '20:00' },
-        { ouvert: true, debut: '09:00', fin: '20:00' },
-        { ouvert: true, debut: '09:00', fin: '20:00' },
-        { ouvert: true, debut: '09:00', fin: '20:00' },
-        { ouvert: true, debut: '09:00', fin: '20:00' },
-        { ouvert: true, debut: '09:00', fin: '20:00' },
+        { ouvert: true, debut: '09:00', fin: '20:00' }, { ouvert: true, debut: '09:00', fin: '20:00' },
+        { ouvert: true, debut: '09:00', fin: '20:00' }, { ouvert: true, debut: '09:00', fin: '20:00' },
+        { ouvert: true, debut: '09:00', fin: '20:00' }, { ouvert: true, debut: '09:00', fin: '20:00' },
         { ouvert: true, debut: '09:30', fin: '13:00' }
       ],
       ouvertureFeries: false,
-      ratios: {
-        caParHeureVente: 600,         // € de CA par heure de vente planifiée
-        commandeParHeure: 1500,       // € de montant commandé par heure de conseil
-        passagesParHeureCaisse: 30    // passages caisse traités par heure d'hôte(sse) de caisse
-      },
-      effectifMin: { Vente: 2, Caisse: 1, Logistique: 0 },
-      heuresFixesJour: { Logistique: 0 },
-      fenetreLogistique: { debut: '06:00', fin: '12:00' },
+      ratios: { caParHeureVente: 600, commandeParHeure: 1500, passagesParHeureCaisse: 30 },
+      activites: activitesParDefaut(),
       pauseRepas: 60,
-      postes: ['Vente', 'Caisse', 'Logistique'],
+      avanceSemaines: 5,
+      vueDebut: '06:00', vueFin: '22:00',
       profils: { semaine: PROFIL_SEMAINE.slice(), samedi: PROFIL_SAMEDI.slice(), dimanche: PROFIL_DIMANCHE.slice() }
     };
   }
+
+  function activites(state) { return state.parametres.activites || []; }
+  function activite(state, code) { return activites(state).find(a => a.code === code) || { code, libelle: code, couleur: '#64748b', source: 'aucune' }; }
+  /** Activités pour lesquelles un besoin est calculé. */
+  function activitesAvecBesoin(state) { return activites(state).filter(a => a.source !== 'aucune'); }
 
   function horairesJour(state, dateIso) {
     const p = state.parametres;
@@ -62,81 +73,87 @@
     return wd === 6 ? pr.dimanche : wd === 5 ? pr.samedi : pr.semaine;
   }
 
-  /** Heures nécessaires (en minutes) par poste pour une journée, avant application des minimums. */
+  /** Fenêtre de travail d'une activité un jour donné (minutes). */
+  function fenetre(a, h) {
+    if (a.source === 'fixe' && a.debut && a.fin) return [D.toMin(a.debut), D.toMin(a.fin)];
+    return [h.debut, h.fin];
+  }
+
+  /** Heures nécessaires (minutes) par code d'activité pour une journée, avant minimums. */
   function heuresNecessaires(state, dateIso) {
     const b = (state.besoins || {})[dateIso] || {};
     const r = state.parametres.ratios;
+    const base = {
+      ca: ((Number(b.ca) || 0) / (r.caParHeureVente || 1) + (Number(b.commande) || 0) / (r.commandeParHeure || 1)) * 60,
+      passages: ((Number(b.passages) || 0) / (r.passagesParHeureCaisse || 1)) * 60
+    };
     const res = {};
-    const vente = (Number(b.ca) || 0) / (r.caParHeureVente || 1) + (Number(b.commande) || 0) / (r.commandeParHeure || 1);
-    res.Vente = Math.round(vente * 60);
-    res.Caisse = Math.round(((Number(b.passages) || 0) / (r.passagesParHeureCaisse || 1)) * 60);
-    Object.entries(state.parametres.heuresFixesJour || {}).forEach(([poste, h]) => { res[poste] = (res[poste] || 0) + Math.round(Number(h || 0) * 60); });
+    activitesAvecBesoin(state).forEach(a => {
+      if (a.source === 'fixe') res[a.code] = Math.round((Number(a.heuresFixes) || 0) * 60);
+      else res[a.code] = Math.round((base[a.source] || 0) * (a.part == null ? 100 : Number(a.part)) / 100);
+    });
     return res;
   }
 
   /**
-   * Besoin par créneau de 30 min : { creneaux: [minutesDebut...], postes: { Vente: [personnes...] }, totalMinutes: {Vente: n} }
+   * Besoin par créneau : { creneaux: [minutes...], postes: { CODE: [personnes...] }, totalMinutes: { CODE: n } }
    */
   function besoinJour(state, dateIso) {
     const h = horairesJour(state, dateIso);
     const out = { date: dateIso, ouvert: h.ouvert, debut: h.debut, fin: h.fin, creneaux: [], postes: {}, heures: {}, totalMinutes: {} };
     if (!h.ouvert) return out;
-    const p = state.parametres;
-    const fl = p.fenetreLogistique || { debut: '06:00', fin: '12:00' };
-    const debutJ = Math.min(h.debut, D.toMin(fl.debut));
-    const finJ = h.fin;
+    const acts = activitesAvecBesoin(state);
+    let debutJ = h.debut, finJ = h.fin;
+    acts.forEach(a => { const [lo, hi] = fenetre(a, h); if ((Number(a.heuresFixes) || 0) > 0 || a.source !== 'fixe') { debutJ = Math.min(debutJ, lo); finJ = Math.max(finJ, hi); } });
     for (let m = debutJ; m < finJ; m += PAS) out.creneaux.push(m);
-    out.debutJournee = debutJ;
+    out.debutJournee = debutJ; out.finJournee = finJ;
     const heures = heuresNecessaires(state, dateIso);
     out.heures = heures;
     const profil = profilJour(state, dateIso);
-    (p.postes || ['Vente', 'Caisse']).forEach(poste => {
+    acts.forEach(a => {
       const arr = out.creneaux.map(() => 0);
-      const total = heures[poste] || 0;
-      const estLog = poste === 'Logistique';
-      const lo = estLog ? D.toMin(fl.debut) : h.debut, hi = estLog ? D.toMin(fl.fin) : h.fin;
-      const poids = out.creneaux.map(m => (m >= lo && m < hi) ? (estLog ? 1 : (profil[Math.floor(m / 60)] || 0)) : 0);
-      const somme = poids.reduce((a, b) => a + b, 0);
+      const total = heures[a.code] || 0;
+      const [lo, hi] = fenetre(a, h);
+      const plat = a.source === 'fixe';
+      const poids = out.creneaux.map(m => (m >= lo && m < hi) ? (plat ? 1 : (profil[Math.floor(m / 60)] || 0)) : 0);
+      const somme = poids.reduce((x, y) => x + y, 0);
       if (somme > 0 && total > 0) poids.forEach((w, i) => { arr[i] = total * w / somme / PAS; });
-      const min = (p.effectifMin || {})[poste] || 0;
-      if (min > 0) out.creneaux.forEach((m, i) => { if (m >= h.debut && m < h.fin) arr[i] = Math.max(arr[i], min); });
-      out.postes[poste] = arr.map(x => Math.round(x * 100) / 100);
-      out.totalMinutes[poste] = Math.round(out.postes[poste].reduce((a, b) => a + b, 0) * PAS);
+      const min = Number(a.effectifMin) || 0;
+      if (min > 0) out.creneaux.forEach((m, i) => { if (m >= Math.max(lo, h.debut) && m < Math.min(hi, h.fin)) arr[i] = Math.max(arr[i], min); });
+      out.postes[a.code] = arr.map(x => Math.round(x * 100) / 100);
+      out.totalMinutes[a.code] = Math.round(out.postes[a.code].reduce((x, y) => x + y, 0) * PAS);
     });
     return out;
   }
 
-  /** Couverture planifiée par créneau et par poste pour une journée (index du jour dans la semaine). */
-  function couvertureJour(state, lundi, jour, besoin) {
-    const R = isNode ? require('./rules.js') : root.PL.regles;
-    const cov = {};
-    Object.keys(besoin.postes).forEach(p => { cov[p] = besoin.creneaux.map(() => 0); });
-    const plan = state.plannings[lundi] || {};
-    (state.collaborateurs || []).forEach(c => {
-      const sem = plan[c.id];
-      if (!sem) return;
-      const e = sem[jour];
-      if (!e || e.type !== 'T' || !e.debut || !e.fin) return;
-      const poste = e.poste || c.poste;
-      if (!cov[poste]) return;
-      ajouterCouverture(cov[poste], besoin.creneaux, e);
-    });
-    return cov;
-  }
-
-  function ajouterCouverture(arr, creneaux, e, signe) {
+  /** Ajoute (ou retire, signe = -1) un segment {debut, fin} à un tableau de couverture par créneau. */
+  function ajouterSegment(arr, creneaux, seg, signe) {
     const s = signe || 1;
-    const deb = D.toMin(e.debut), fin = D.toMin(e.fin);
-    const pd = e.pauseDebut ? D.toMin(e.pauseDebut) : null, pf = e.pauseFin ? D.toMin(e.pauseFin) : null;
+    const deb = D.toMin(seg.debut), fin = D.toMin(seg.fin);
     creneaux.forEach((m, i) => {
-      const a = Math.max(m, deb), b = Math.min(m + PAS, fin);
-      let dur = Math.max(0, b - a);
-      if (pd != null && pf != null) dur -= Math.max(0, Math.min(b, pf) - Math.max(a, pd));
+      const dur = Math.max(0, Math.min(m + PAS, fin) - Math.max(m, deb));
       if (dur > 0) arr[i] += s * dur / PAS;
     });
   }
 
-  const api = { PAS, parametresParDefaut, horairesJour, heuresNecessaires, besoinJour, couvertureJour, ajouterCouverture, profilJour };
+  /** Couverture planifiée par créneau et par activité (toutes activités, y compris sans besoin). */
+  function couvertureJour(state, lundi, jour, besoin) {
+    const R = isNode ? require('./rules.js') : root.PL.regles;
+    const cov = {};
+    activites(state).forEach(a => { cov[a.code] = besoin.creneaux.map(() => 0); });
+    const plan = state.plannings[lundi] || {};
+    (state.collaborateurs || []).forEach(c => {
+      const sem = plan[c.id];
+      if (!sem) return;
+      R.segmentsDe(sem[jour], c).forEach(sg => {
+        if (!cov[sg.act]) cov[sg.act] = besoin.creneaux.map(() => 0);
+        ajouterSegment(cov[sg.act], besoin.creneaux, sg);
+      });
+    });
+    return cov;
+  }
+
+  const api = { PAS, SOURCES, parametresParDefaut, activitesParDefaut, activites, activite, activitesAvecBesoin, horairesJour, heuresNecessaires, besoinJour, couvertureJour, ajouterSegment, profilJour };
   root.PL = Object.assign(root.PL || {}, { besoins: api });
   if (isNode) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

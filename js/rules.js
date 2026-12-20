@@ -71,6 +71,44 @@
   function estTravaille(e) { return !!(e && TYPES[e.type] && TYPES[e.type].travail); }
   function estAbsence(e) { return !!(e && TYPES[e.type] && TYPES[e.type].absence); }
 
+  const CODES_ANCIENS_POSTES = { Vente: 'VEN', Caisse: 'CAI', Logistique: 'LOG' };
+  /** Code d'activité principale d'un collaborateur (compatibilité avec l'ancien champ "poste"). */
+  function activitePrincipale(c) { return (c && (c.activite || CODES_ANCIENS_POSTES[c.poste] || c.poste)) || 'VEN'; }
+
+  /**
+   * Segments d'activité d'une journée travaillée : [{debut, fin, act}], triés.
+   * Une journée peut enchaîner plusieurs activités ; un trou entre deux segments est une coupure.
+   */
+  function segmentsDe(e, c) {
+    if (!estTravaille(e)) return [];
+    if (e.segments && e.segments.length) return e.segments.slice().sort((a, b) => D.toMin(a.debut) - D.toMin(b.debut));
+    if (!e.debut || !e.fin) return [];
+    const act = e.act || (e.type === 'F' ? 'FOR' : (CODES_ANCIENS_POSTES[e.poste] || e.poste || activitePrincipale(c)));
+    if (e.pauseDebut && e.pauseFin) return [{ debut: e.debut, fin: e.pauseDebut, act }, { debut: e.pauseFin, fin: e.fin, act }];
+    return [{ debut: e.debut, fin: e.fin, act }];
+  }
+
+  /** Recalcule début, fin et coupure d'une entrée à partir de ses segments (fusionne les segments contigus de même activité). */
+  function completer(e) {
+    if (!e || !e.segments) return e;
+    const segs = e.segments.filter(sg => sg.debut && sg.fin && D.toMin(sg.fin) > D.toMin(sg.debut))
+      .sort((a, b) => D.toMin(a.debut) - D.toMin(b.debut));
+    const fus = [];
+    segs.forEach(sg => {
+      const der = fus[fus.length - 1];
+      if (der && der.act === sg.act && D.toMin(der.fin) >= D.toMin(sg.debut)) der.fin = D.toHHMM(Math.max(D.toMin(der.fin), D.toMin(sg.fin)));
+      else fus.push({ debut: sg.debut, fin: sg.fin, act: sg.act });
+    });
+    e.segments = fus;
+    if (!fus.length) { e.debut = e.fin = e.pauseDebut = e.pauseFin = ''; e.nbCoupures = 0; return e; }
+    e.debut = fus[0].debut; e.fin = fus[fus.length - 1].fin;
+    const trous = [];
+    for (let i = 1; i < fus.length; i++) if (D.toMin(fus[i].debut) > D.toMin(fus[i - 1].fin)) trous.push([fus[i - 1].fin, fus[i].debut]);
+    e.nbCoupures = trous.length;
+    e.pauseDebut = trous.length ? trous[0][0] : ''; e.pauseFin = trous.length ? trous[0][1] : '';
+    return e;
+  }
+
   /** Durée de la coupure (dépointée) en minutes. */
   function dureeCoupure(e) {
     if (!e || e.pauseDebut == null || e.pauseDebut === '' || e.pauseFin == null || e.pauseFin === '') return 0;
@@ -78,7 +116,9 @@
   }
   /** Temps de travail effectif d'une journée (les pauses de 10/20 min sont rémunérées et non dépointées). */
   function effectif(e) {
-    if (!estTravaille(e) || !e.debut || !e.fin) return 0;
+    if (!estTravaille(e)) return 0;
+    if (e.segments && e.segments.length) return e.segments.reduce((t, sg) => t + Math.max(0, D.toMin(sg.fin) - D.toMin(sg.debut)), 0);
+    if (!e.debut || !e.fin) return 0;
     return Math.max(0, D.toMin(e.fin) - D.toMin(e.debut) - dureeCoupure(e));
   }
   function amplitude(e) { return estTravaille(e) && e.debut && e.fin ? D.toMin(e.fin) - D.toMin(e.debut) : 0; }
@@ -225,6 +265,8 @@
         if (eff < min && i !== 6 && !e.demandeCollab)
           add('alerte', c.id, i, 'Durée de séquence', `Journée de ${D.fmtH(eff)} : minimum ${D.fmtH(min)}${annualise ? ' (annualisé)' : ''}, sauf demande/accord du collaborateur ou dimanche.`);
 
+        const maxCoup = e.derogatoire ? 2 : 1;
+        if ((e.nbCoupures || 0) > maxCoup) add('erreur', c.id, i, 'Coupure', `${e.nbCoupures} interruptions dans la journée : ${maxCoup === 1 ? 'une seule interruption dépointée est autorisée (2 en horaire dérogatoire)' : '2 interruptions maximum en horaire dérogatoire'}.`);
         if (coup > 0) {
           const pd = D.toMin(e.pauseDebut), pf = D.toMin(e.pauseFin);
           if (pd <= deb || pf >= fin) add('erreur', c.id, i, 'Coupure', 'La coupure doit être comprise entre le début et la fin de journée.');
@@ -363,7 +405,7 @@
     return res;
   }
 
-  const api = { REGLES, TYPES, TYPES_CONTRAT, estTravaille, estAbsence, effectif, amplitude, dureeCoupure, heuresAbsence, pauseRemuneree, reposSupDimanche, syntheseSemaine, compteursAnnuels, validerSemaine, semaineDe, estFerie, minutesNuit, dimanchesDuMois, dimanchesDeLAnnee };
+  const api = { segmentsDe, completer, activitePrincipale, REGLES, TYPES, TYPES_CONTRAT, estTravaille, estAbsence, effectif, amplitude, dureeCoupure, heuresAbsence, pauseRemuneree, reposSupDimanche, syntheseSemaine, compteursAnnuels, validerSemaine, semaineDe, estFerie, minutesNuit, dimanchesDuMois, dimanchesDeLAnnee };
   root.PL = Object.assign(root.PL || {}, { regles: api });
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
